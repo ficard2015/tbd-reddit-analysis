@@ -1,0 +1,15 @@
+# Generated data (~2 GB): recreate with download_dataset.py and the Spark job
+data/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Spark / editors / OS
+spark-warehouse/
+metastore_db/
+derby.log
+.idea/
+.vscode/
+Thumbs.db

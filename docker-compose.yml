@@ -1,0 +1,17 @@
+# Local Big Data environment for the project.
+# O1 uses only the `spark` service (Apache Spark 3.5, local mode).
+# The project folder is mounted at /opt/project so jobs read data/raw and write data/processed.
+services:
+  spark:
+    image: apache/spark:3.5.3-python3
+    container_name: tbd-spark
+    user: root
+    working_dir: /opt/project
+    volumes:
+      - ./:/opt/project
+    environment:
+      - PYSPARK_PYTHON=python3
+    ports:
+      - "4040:4040"   # Spark UI while a job runs
+    entrypoint: ["/opt/spark/bin/spark-submit", "--master", "local[*]", "--driver-memory", "5g"]
+    command: ["src/o1_ingestion/prepare_data.py"]
