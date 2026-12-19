@@ -67,6 +67,7 @@ def build_spark() -> SparkSession:
         SparkSession.builder.appName("TBD-O1-reddit-prepare")
         .config("spark.sql.session.timeZone", "UTC")
         .config("spark.sql.shuffle.partitions", "64")
+        .config("spark.sql.ansi.enabled", "false")
         .getOrCreate()
     )
 
