@@ -118,6 +118,13 @@ services:
     depends_on:
       hive-metastore:
         condition: service_healthy
+      # Check if HiveServer2 is accepting TCP connections.
+    healthcheck:
+      test: ["CMD", "bash", "-c", "echo > /dev/tcp/localhost/10000"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
 
 volumes:
   hadoop_namenode:
