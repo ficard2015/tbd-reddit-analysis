@@ -1,6 +1,7 @@
 # Local Big Data environment for the project.
 # O1 uses only the `spark` service (Apache Spark 3.5, local mode).
 # The project folder is mounted at /opt/project so jobs read data/raw and write data/processed.
+# O2: HDFS for persistent data storage.
 services:
   spark:
     image: apache/spark:3.5.3-python3
@@ -15,3 +16,33 @@ services:
       - "4040:4040"   # Spark UI while a job runs
     entrypoint: ["/opt/spark/bin/spark-submit", "--master", "local[*]", "--driver-memory", "5g"]
     command: ["src/o1_ingestion/prepare_data.py"]
+  namenode:
+    image: apache/hadoop:3.4.1
+    container_name: tbd-namenode
+    hostname: namenode
+    command: ["hdfs", "namenode"]
+    volumes:
+      - hadoop_namenode:/data
+      - ./data/processed:/opt/project/data/processed:ro
+    ports:
+      - "127.0.0.1:9870:9870"   # HDFS NameNode UI
+    environment:
+      ENSURE_NAMENODE_DIR: "/data/name"
+    env_file:
+      - ./hadoop.env
+  datanode:
+    image: apache/hadoop:3.4.1
+    container_name: tbd-datanode
+    hostname: datanode
+    command: ["hdfs", "datanode"]
+    volumes:
+      - hadoop_datanode:/data
+    environment:
+      WAITFOR: "namenode:8020"
+    env_file:
+      - ./hadoop.env
+    depends_on:
+      - namenode
+volumes:
+  hadoop_namenode:
+  hadoop_datanode:
