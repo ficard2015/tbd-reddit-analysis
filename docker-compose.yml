@@ -114,6 +114,7 @@ services:
     # Share the HDFS client configuration with HiveServer2.
     volumes:
       - ./docker/hive/conf:/opt/hive/custom-conf:ro
+      - ./src/o2_storage:/opt/project/src/o2_storage:ro
     depends_on:
       hive-metastore:
         condition: service_healthy
