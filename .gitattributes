@@ -1,0 +1,3 @@
+# Enforce Unix line endings for shell and HiveQL scripts.
+*.sh text eol=lf
+*.hql text eol=lf
