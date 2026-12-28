@@ -44,6 +44,81 @@ services:
       - ./hadoop.env
     depends_on:
       - namenode
+  hive-metastore-db:
+    image: postgres:17.2-bookworm
+    container_name: tbd-hive-metastore-db
+    hostname: hive-metastore-db
+    environment:
+      POSTGRES_DB: metastore
+      POSTGRES_USER: hive
+      POSTGRES_PASSWORD: hive
+    volumes:
+      - hive_metastore_db:/var/lib/postgresql/data
+    # Check if PostgreSQL is ready to accept connections.
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "hive", "-d", "metastore"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+  hive-metastore:
+    image: tbd-hive:4.2.1
+    build:
+      context: ./docker/hive
+      dockerfile: Dockerfile
+    container_name: tbd-hive-metastore
+    hostname: hive-metastore
+    environment:
+      SERVICE_NAME: metastore
+      HIVE_CUSTOM_CONF_DIR: /opt/hive/custom-conf
+      DB_DRIVER: postgres
+      # Configure the JDBC connection and HDFS warehouse locations.
+      SERVICE_OPTS: >-
+        -Djavax.jdo.option.ConnectionDriverName=org.postgresql.Driver
+        -Djavax.jdo.option.ConnectionURL=jdbc:postgresql://hive-metastore-db:5432/metastore
+        -Djavax.jdo.option.ConnectionUserName=hive
+        -Djavax.jdo.option.ConnectionPassword=hive
+        -Dhive.metastore.warehouse.dir=hdfs://namenode:8020/warehouse/managed
+        -Dhive.metastore.warehouse.external.dir=hdfs://namenode:8020/warehouse/external
+    # Mount the custom HDFS configuration.
+    volumes:
+      - ./docker/hive/conf:/opt/hive/custom-conf:ro
+    # Wait until PostgreSQL is ready before starting Hive Metastore.
+    depends_on:
+      hive-metastore-db:
+        condition: service_healthy
+      namenode:
+        condition: service_started
+      datanode:
+        condition: service_started
+    # Check if Hive Metastore is accepting TCP connections.
+    healthcheck:
+      test: ["CMD", "bash", "-c", "echo > /dev/tcp/localhost/9083"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+  hive-server2:
+    image: tbd-hive:4.2.1
+    container_name: tbd-hive-server2
+    hostname: hive-server2
+    environment:
+      SERVICE_NAME: hiveserver2
+      # Skip schema initialization, which is handled by Hive Metastore.
+      IS_RESUME: "true"
+      HIVE_CUSTOM_CONF_DIR: /opt/hive/custom-conf
+      SERVICE_OPTS: >-
+        -Dhive.metastore.uris=thrift://hive-metastore:9083
+        -Dhive.metastore.warehouse.dir=hdfs://namenode:8020/warehouse/managed
+        -Dhive.metastore.warehouse.external.dir=hdfs://namenode:8020/warehouse/external
+    # Share the HDFS client configuration with HiveServer2.
+    volumes:
+      - ./docker/hive/conf:/opt/hive/custom-conf:ro
+    depends_on:
+      hive-metastore:
+        condition: service_healthy
+
 volumes:
   hadoop_namenode:
   hadoop_datanode:
+  hive_metastore_db:
