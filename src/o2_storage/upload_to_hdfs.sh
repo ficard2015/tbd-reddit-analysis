@@ -5,7 +5,7 @@
 set -euo pipefail
 
 LOCAL_DIR="/opt/project/data/processed"
-HDFS_DIR="/reddit"
+HDFS_DIR="${1:-/reddit}"
 
 # Check that the processed datasets exist.
 for dataset in posts subreddits; do
