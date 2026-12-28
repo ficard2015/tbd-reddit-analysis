@@ -24,6 +24,7 @@ services:
     volumes:
       - hadoop_namenode:/data
       - ./data/processed:/opt/project/data/processed:ro
+      - ./src/o2_storage:/opt/project/src/o2_storage:ro
     ports:
       - "127.0.0.1:9870:9870"   # HDFS NameNode UI
     environment:
