@@ -116,6 +116,7 @@ services:
       - ./docker/hive/conf:/opt/hive/custom-conf:ro
       - ./src/o2_storage:/opt/project/src/o2_storage:ro
       - ./src/o3_analysis:/opt/project/src/o3_analysis:ro
+      - ./data/analysis/scenario_a:/opt/project/data/analysis/scenario_a
     depends_on:
       hive-metastore:
         condition: service_healthy
