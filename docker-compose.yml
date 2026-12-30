@@ -115,6 +115,7 @@ services:
     volumes:
       - ./docker/hive/conf:/opt/hive/custom-conf:ro
       - ./src/o2_storage:/opt/project/src/o2_storage:ro
+      - ./src/o3_analysis:/opt/project/src/o3_analysis:ro
     depends_on:
       hive-metastore:
         condition: service_healthy
