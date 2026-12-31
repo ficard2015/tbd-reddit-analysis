@@ -8,6 +8,9 @@
 Acest depozit conține implementarea următoarelor obiective:
 - **O1 – Colectarea și pregătirea datelor (Data Acquisition).**
 - **O2 – Stocarea datelor (Data Storage).**
+- **O3 – Analiza datelor (Data Analysis).**
+  - **Scenario A – Analiză exploratorie și vizualizare (Hive + Power BI).**
+  - **Scenario B – To be done**
 
 ## Structura
 
@@ -23,16 +26,30 @@ docker/hive/
 
 src/
 ├── o1_ingestion/
-│   ├── download_dataset.py           descărcarea și validarea datelor brute
-│   └── prepare_data.py               curățarea și îmbogățirea datelor cu Spark
-└── o2_storage/
-    ├── upload_to_hdfs.sh             încărcarea datelor procesate în HDFS
-    ├── create_tables.hql             crearea tabelelor externe și înregistrarea partițiilor
-    └── run_hive.sh                   executarea scripturilor HiveQL
+│   ├── download_dataset.py
+│   └── prepare_data.py
+├── o2_storage/
+│   ├── upload_to_hdfs.sh
+│   ├── create_tables.hql
+│   └── run_hive.sh
+└── o3_analysis/
+    └── scenario_a_hive_powerbi/
+        ├── queries/
+        │   ├── 01_posts_by_hour.hql
+        │   ├── 02_posts_by_weekday.hql
+        │   ├── 03_posts_by_weekday_hour.hql
+        │   ├── 04_content_type_by_year.hql
+        │   ├── 05_score_by_content_type.hql
+        │   └── 06_subreddit_size_vs_score.hql
+        ├── dashboard/                dashboard Power BI
+        └── export_results.sh         exportul rezultatelor în CSV
 
 data/
 ├── raw/                              zona brută (fișierele originale, nemodificate)
-└── processed/                        zona curată (Parquet, gata de analiză)
+├── processed/                        zona curată (Parquet, gata de analiză)
+└── analysis/
+    └── scenario_a/                   rezultatele interogărilor Hive în format CSV
+
 ```
 
 `data/` nu este inclus în depozit; se regenerează cu pașii de mai jos.
@@ -42,6 +59,7 @@ data/
 - Python 3.9+
 - Docker Desktop cu Docker Compose
 - Conexiune la internet
+- Microsoft Power BI Desktop (pentru vizualizarea și actualizarea dashboardului din O3 – Scenario A)
 
 ## Rulare O1 – Colectarea și pregătirea datelor
 
@@ -140,6 +158,44 @@ Datele HDFS și metadatele Hive sunt păstrate în volume Docker persistente. Nu
 
 **Atenție:** `docker compose down -v` șterge volumele Docker, inclusiv datele HDFS și metadatele Hive.
 
+## Rulare O3
+### Scenario A: Analiză exploratorie și vizualizare
+
+Etapele O1 și O2 trebuie finalizate înainte de executarea interogărilor.
+
+1. Pornirea infrastructurii, dacă aceasta este oprită:
+
+   ```powershell
+   docker compose up -d namenode datanode hive-metastore-db hive-metastore hive-server2
+   ```
+
+2. Verificarea stării serviciilor:
+
+   ```powershell
+   docker compose ps
+   ```
+
+   Se așteaptă ca HiveServer2 să ajungă în starea `healthy`.
+
+3. Executarea interogărilor HiveQL și exportul rezultatelor:
+
+   ```powershell
+   docker compose exec -T hive-server2 bash /opt/project/src/o3_analysis/scenario_a_hive_powerbi/export_results.sh
+   ```
+
+   Scriptul execută cele șase interogări și salvează rezultatele în format CSV în directorul `data/analysis/scenario_a/`.
+
+   Directorul de ieșire este accesibil containerului HiveServer2 printr-un bind mount configurat în `docker-compose.yml`.
+
+4. Deschiderea și configurarea dashboardului în Power BI Desktop:
+
+   - se deschide fișierul `.pbix` din directorul `src/o3_analysis/scenario_a_hive_powerbi/dashboard/`;
+   - se accesează `Home` → `Transform data` → `Data source settings`;
+   - se selectează fiecare sursă CSV și, prin `Change Source...` → `Browse...`, se actualizează calea către fișierul corespunzător din directorul local `data/analysis/scenario_a/`;
+   - se selectează `Close` → `Close & Apply`, apoi `Refresh` în Power BI Desktop.
+
+   Actualizarea căilor este necesară la prima utilizare pe un alt calculator.
+
 ## Ce face pasul O1
 
 **Colectare** (`download_dataset.py`): descarcă arhiva de pe GitHub, extrage doar fișierele CSV și `manifest.json` și verifică dacă fiecare subreddit din manifest are un fișier CSV. Subreddit-ul `AmISexy` apare în manifest, dar fișierul lipsește din sursa originală; acest lucru este înregistrat în jurnalul de ingestie.
@@ -178,6 +234,54 @@ Datele HDFS și metadatele Hive sunt păstrate în volume Docker persistente. Nu
 **Definirea tabelelor** (`create_tables.hql`): creează baza de date `reddit` și două tabele externe care referă direct fișierele Parquet existente în HDFS. Partițiile anuale ale tabelului `posts` sunt înregistrate în Hive Metastore prin `MSCK REPAIR TABLE`.
 
 **Automatizare și persistență:** infrastructura este configurată prin Docker Compose, iar scriptul `run_hive.sh` permite executarea neinteractivă a fișierelor HiveQL. Serviciile PostgreSQL, Hive Metastore și HiveServer2 au healthcheck-uri pentru verificarea disponibilității conexiunilor. Datele HDFS și metadatele Hive sunt păstrate în volume Docker persistente.
+
+## Ce face pasul O3
+### Scenario A
+
+**Obiectiv:** analiza caracteristicilor postărilor de top de pe Reddit și a evoluției acestora în perioada 2006–2013.
+
+### Analiză exploratorie cu Apache Hive
+
+Analiza utilizează tabelele externe `reddit.posts` și `reddit.subreddits`, definite în O2.
+
+| Interogare | Descriere |
+|---|---|
+| `01_posts_by_hour.hql` | Distribuția postărilor și a scorurilor în funcție de ora publicării și an |
+| `02_posts_by_weekday.hql` | Distribuția postărilor și a scorurilor în funcție de ziua săptămânii și an |
+| `03_posts_by_weekday_hour.hql` | Analiza combinată a zilei săptămânii și a orei publicării |
+| `04_content_type_by_year.hql` | Evoluția distribuției tipurilor de conținut |
+| `05_score_by_content_type.hql` | Compararea scorurilor medii și mediane în funcție de tipul conținutului și an |
+| `06_subreddit_size_vs_score.hql` | Analiza relației dintre numărul de abonați ai subreddit-urilor și scorurile postărilor |
+
+Scorurile mediane sunt estimate utilizând funcția Hive `PERCENTILE_APPROX`.
+
+Pentru asocierea postărilor cu metadatele subreddit-urilor, numele acestora sunt normalizate prin `LOWER(TRIM(...))`, evitând diferențele de capitalizare și spațiile suplimentare.
+
+**Exportul rezultatelor** (`export_results.sh`):
+- execută automat toate interogările HiveQL din directorul `queries/`, utilizând clientul Beeline;
+- exportă rezultatele în format CSV, cu antet;
+- utilizează fișiere temporare pentru a evita înlocuirea rezultatelor existente în cazul unei execuții eșuate.
+
+### Dashboard Power BI
+
+Dashboardul utilizează rezultatele agregate în Hive și este organizat în patru pagini:
+
+- **Temporal Analysis:** distribuția postărilor în funcție de oră și ziua săptămânii, heatmap și indicatori pentru numărul total de postări și scorul mediu.
+- **Temporal Score Analysis:** compararea scorurilor medii și mediane în funcție de ora și ziua publicării.
+- **Content Analysis:** evoluția distribuției absolute și procentuale a tipurilor de conținut și compararea scorurilor acestora.
+- **Subreddit Analysis:** reprezentarea relației dintre numărul de abonați și scorul mediu al postărilor, utilizând un scatter plot cu axa X logaritmică.
+
+Dashboardul include filtre interactive pentru selectarea anului sau a intervalului de ani.
+
+Pentru calcularea indicatorilor au fost definite trei măsuri DAX:
+
+| Măsură | Descriere |
+|---|---|
+| `Total Posts` | Numărul total de postări din contextul de filtrare curent |
+| `Average Score` | Media ponderată a scorurilor medii, utilizând numărul de postări din fiecare grup |
+| `Pearson Correlation` | Coeficientul de corelație Pearson dintre numărul de abonați și scorul mediu al postărilor la nivel de subreddit |
+
+Pentru vizualizările scorurilor mediane agregate în Hive se utilizează selectarea unui singur an, deoarece mediana globală nu poate fi reconstruită prin agregarea medianelor individuale.
 
 ## Rezultate O1
 
@@ -256,3 +360,36 @@ Au fost verificate:
 - persistența datelor HDFS și a metadatelor Hive după oprirea și recrearea containerelor.
 
 Infrastructura este destinată unui mediu local de dezvoltare și testare. Configurația cu un singur DataNode și factor de replicare 1 nu oferă redundanță în cazul pierderii nodului de stocare.
+
+## Rezultate O3
+### Scenario A
+
+### Indicatori generali
+
+| Indicator | Valoare |
+|---|---:|
+| Postări analizate | 2.266.097 |
+| Subreddit-uri analizate | 2.497 |
+| Interogări HiveQL | 6 |
+| Fișiere CSV generate | 6 |
+| Pagini dashboard Power BI | 4 |
+| Mediana numărului de abonați | 8.834 |
+| Coeficientul de corelație Pearson | 0,698 |
+
+### Observații principale
+
+- În perioada 2009–2013, cele mai multe postări de top din fiecare an au fost publicate în intervalul orar 17:00–17:59 UTC, cu excepția anului 2010, când intervalul de vârf a fost 18:00–18:59 UTC.
+- Sâmbăta înregistrează cel mai mic număr de postări în fiecare an din perioada 2008–2013.
+- Distribuția tipurilor de conținut evoluează de la predominanța linkurilor în primii ani la predominanța imaginilor începând cu anul 2012.
+- Postările de tip imagine înregistrează cele mai mari scoruri medii și mediane în perioada 2009–2013.
+- Există o corelație liniară pozitivă între numărul de abonați ai subreddit-urilor și scorul mediu al postărilor acestora (r ≈ 0,698).
+
+### Limitările analizei
+
+- Setul de date conține postări de top, nu totalitatea postărilor publicate pe Reddit.
+- Anii 2006 și 2013 sunt acoperiți doar parțial, iar primii ani conțin un număr redus de postări.
+- Orele publicării sunt exprimate în UTC.
+- Numărul de abonați reprezintă un instantaneu din 2013, nu numărul de abonați la momentul publicării fiecărei postări.
+- Scorul mediu ponderat din Power BI este calculat pe baza mediilor rotunjite în Hive, putând exista diferențe minore de precizie.
+- Corelația dintre dimensiunea subreddit-urilor și scorurile postărilor nu implică o relație de cauzalitate.
+
